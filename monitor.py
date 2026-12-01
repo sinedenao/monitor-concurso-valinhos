@@ -56,10 +56,15 @@ def buscar_anexos_atuais():
     for link in soup.find_all("a", href=True):
         titulo = " ".join(link.get_text(strip=True).split())
         href = link["href"].strip()
-        if not titulo or not href.lower().endswith(".pdf"):
+        url_completa = urljoin(URL_CONCURSO, href)
+        url_sem_fragmento = url_completa.split("#", 1)[0]
+        if (
+            not titulo
+            or ".pdf" not in url_sem_fragmento.lower()
+            or "javascript:" in url_sem_fragmento.lower()
+        ):
             continue
 
-        url_completa = urljoin(URL_CONCURSO, href)
         chave = (titulo, url_completa)
         if chave not in vistos:
             vistos.add(chave)
