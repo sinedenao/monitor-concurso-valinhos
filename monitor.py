@@ -3,6 +3,7 @@ import os
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
 
@@ -31,7 +32,7 @@ def buscar_anexos_atuais():
             continue
         palavras_chave = ("edital", "convocação", "convocacao", "portaria", "resultado", "prorrogação", "prorrogacao", ".pdf")
         if any(p in texto.lower() or p in href.lower() for p in palavras_chave):
-            url_completa = href if href.startswith("http") else f"https://camaravalinhos.sp.gov.br{href}"
+            url_completa = urljoin(URL_CONCURSO, href)
             itens.append({"titulo": texto, "url": url_completa})
 
     # Remove duplicados mantendo a ordem
@@ -52,7 +53,7 @@ def enviar_email(assunto, corpo_html):
     msg["To"] = EMAIL_DESTINO
     msg.attach(MIMEText(corpo_html, "html", "utf-8"))
 
-    with smtplib.SMTP_SSL("://gmail.com", 465) as server:
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
         server.login(EMAIL_REMETENTE, EMAIL_SENHA_APP)
         server.sendmail(EMAIL_REMETENTE, EMAIL_DESTINO, msg.as_string())
 
