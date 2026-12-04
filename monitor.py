@@ -61,12 +61,24 @@ def buscar_anexos_atuais():
         link for link in links
         if ".pdf" in urljoin(URL_CONCURSO, link["href"]).lower()
     ]
+    titulo_pagina = soup.title.get_text(" ", strip=True) if soup.title else "sem título"
+    diagnostico = {
+        "status": resposta.status_code,
+        "url": resposta.url,
+        "content_type": resposta.headers.get("Content-Type", "desconhecido"),
+        "bytes": len(resposta.content),
+        "links": len(links),
+        "links_pdf": len(links_pdf),
+        "titulo": titulo_pagina,
+        "bloqueio_bot": "BOT VERIFICATION" in normalizar_texto(titulo_pagina),
+    }
     print(
         "Página do concurso: "
-        f"HTTP {resposta.status_code}, URL final={resposta.url}, "
-        f"content-type={resposta.headers.get('Content-Type', 'desconhecido')}, "
-        f"bytes={len(resposta.content)}, links={len(links)}, "
-        f"links com .pdf={len(links_pdf)}."
+        f"HTTP {diagnostico['status']}, URL final={diagnostico['url']}, "
+        f"content-type={diagnostico['content_type']}, "
+        f"bytes={diagnostico['bytes']}, links={diagnostico['links']}, "
+        f"links com .pdf={diagnostico['links_pdf']}, "
+        f"título={diagnostico['titulo']!r}."
     )
 
     itens = []
@@ -89,17 +101,15 @@ def buscar_anexos_atuais():
             itens.append({"titulo": titulo, "url": url_completa})
     print(f"Documentos PDF extraídos: {len(itens)}.")
     if not itens:
-        titulo_pagina = soup.title.get_text(" ", strip=True) if soup.title else "sem título"
         urls_pdf = [
             urljoin(URL_CONCURSO, link["href"].strip())
             for link in links_pdf[:5]
         ]
         print(
-            "Nenhum PDF utilizável. "
-            f"Título da resposta: {titulo_pagina!r}; "
+            f"Nenhum PDF utilizável; bloqueio anti-robô={diagnostico['bloqueio_bot']}; "
             f"hrefs PDF encontrados: {urls_pdf!r}."
         )
-    return itens
+    return itens, diagnostico
 
 
 def extrair_texto_pdf(item):
@@ -264,16 +274,33 @@ def main():
     else:
         historico = []
 
-    atuais = buscar_anexos_atuais()
+    atuais, diagnostico = buscar_anexos_atuais()
     if not atuais:
-        print("Gemini não chamado: a página não retornou PDFs.")
+        if diagnostico["bloqueio_bot"]:
+            assunto = "⚠️ [Concurso Valinhos] Acesso bloqueado por Bot Verification"
+            mensagem = (
+                "O site retornou uma tela de validação anti-robô, não a lista "
+                "de documentos. O Gemini não foi consultado. Solicite à Câmara "
+                "uma fonte de dados autorizada ou liberação do acesso automatizado."
+            )
+            print("Gemini não chamado: o site retornou Bot Verification.")
+        else:
+            assunto = "⚠️ [Concurso Valinhos] Nenhum documento PDF encontrado"
+            mensagem = (
+                "A página não retornou links de documentos PDF. "
+                "O Gemini não foi consultado."
+            )
+            print("Gemini não chamado: a página não retornou PDFs.")
         enviar_email(
-            "⚠️ [Concurso Valinhos] Nenhum documento PDF encontrado",
+            assunto,
             (
-                f"<p>O robô acessou a <a href='{URL_CONCURSO}'>página "
-                "do Concurso 01/2024</a>, mas não encontrou anexos PDF. "
-                "Consulte o log da etapa 'Executar verificação' no Actions "
-                "para ver os detalhes da resposta do site.</p>"
+                f"<p>{html.escape(mensagem)}</p>"
+                f"<p>Resposta do site: HTTP {diagnostico['status']}, "
+                f"título <strong>{html.escape(diagnostico['titulo'])}</strong>, "
+                f"{diagnostico['bytes']} bytes.</p>"
+                f"<p><a href='{html.escape(URL_CONCURSO, quote=True)}'>"
+                "Abrir a página oficial do concurso</a>. "
+                "Consulte também os detalhes no log do GitHub Actions.</p>"
             ),
         )
         return
