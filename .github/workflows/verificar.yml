@@ -2,7 +2,8 @@ name: Monitorar Concurso Câmara Valinhos
 
 on:
   schedule:
-    - cron: '0 12 * * 1'
+    # 19:00 UTC corresponde a 16:00 em Brasília (UTC-3), segunda e sexta.
+    - cron: '0 19 * * 1,5'
   workflow_dispatch:
 
 permissions:
@@ -36,6 +37,7 @@ jobs:
           INSCRICAO_CANDIDATO: ${{ secrets.INSCRICAO_CANDIDATO }}
           NOME_CANDIDATO: ${{ secrets.NOME_CANDIDATO }}
           CARGO_CANDIDATO: ${{ secrets.CARGO_CANDIDATO }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python monitor.py
 
       - name: Salvar histórico atualizado no repositório
