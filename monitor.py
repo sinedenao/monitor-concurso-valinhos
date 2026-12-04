@@ -56,10 +56,22 @@ def buscar_anexos_atuais():
     resposta = requests.get(URL_CONCURSO, headers=HEADERS, timeout=30)
     resposta.raise_for_status()
     soup = BeautifulSoup(resposta.text, "html.parser")
+    links = soup.find_all("a", href=True)
+    links_pdf = [
+        link for link in links
+        if ".pdf" in urljoin(URL_CONCURSO, link["href"]).lower()
+    ]
+    print(
+        "Página do concurso: "
+        f"HTTP {resposta.status_code}, URL final={resposta.url}, "
+        f"content-type={resposta.headers.get('Content-Type', 'desconhecido')}, "
+        f"bytes={len(resposta.content)}, links={len(links)}, "
+        f"links com .pdf={len(links_pdf)}."
+    )
 
     itens = []
     vistos = set()
-    for link in soup.find_all("a", href=True):
+    for link in links:
         titulo = " ".join(link.get_text(strip=True).split())
         href = link["href"].strip()
         url_completa = urljoin(URL_CONCURSO, href)
@@ -75,6 +87,18 @@ def buscar_anexos_atuais():
         if chave not in vistos:
             vistos.add(chave)
             itens.append({"titulo": titulo, "url": url_completa})
+    print(f"Documentos PDF extraídos: {len(itens)}.")
+    if not itens:
+        titulo_pagina = soup.title.get_text(" ", strip=True) if soup.title else "sem título"
+        urls_pdf = [
+            urljoin(URL_CONCURSO, link["href"].strip())
+            for link in links_pdf[:5]
+        ]
+        print(
+            "Nenhum PDF utilizável. "
+            f"Título da resposta: {titulo_pagina!r}; "
+            f"hrefs PDF encontrados: {urls_pdf!r}."
+        )
     return itens
 
 
@@ -104,6 +128,7 @@ def verificar_candidato_no_texto(texto_pdf):
 
 def analisar_novidades_com_ia(novidades, textos_pdf):
     if not GEMINI_API_KEY:
+        print("Gemini não chamado: secret GEMINI_API_KEY ausente.")
         return (
             "A análise por IA não foi executada: falta configurar o secret "
             "GEMINI_API_KEY nas configurações do repositório."
@@ -149,6 +174,11 @@ def analisar_novidades_com_ia(novidades, textos_pdf):
             + "; ".join(item["titulo"] for item in documentos)
         )
 
+    print(
+        f"Gemini: enviando pergunta para {GEMINI_MODEL}; "
+        f"documentos={len(documentos)}, "
+        f"caracteres de evidência={sum(len(trecho) for trecho in trechos)}."
+    )
     prompt = f"""
 Você é um assistente que interpreta documentos oficiais de concurso público.
 Responda em português à pergunta: "Fui convocado para o cargo ao qual concorro?"
@@ -191,7 +221,7 @@ DOCUMENTOS:
             if erro.response is not None
             else str(erro)
         )
-        print(f"Falha ao consultar Gemini: {status}")
+        print(f"Gemini: falha na chamada ({status}).")
         return f"A análise por IA falhou ({status}). Consulte os PDFs oficiais."
 
     dados = resposta.json()
@@ -210,7 +240,9 @@ DOCUMENTOS:
     if not texto.strip():
         print("Gemini retornou resposta sem texto.")
         return "A análise por IA não retornou texto. Consulte os PDFs oficiais."
-    return texto.strip()
+    texto = texto.strip()
+    print(f"Gemini: resposta recebida:\n{texto}")
+    return texto
 
 
 def enviar_email(assunto, corpo_html):
@@ -234,12 +266,14 @@ def main():
 
     atuais = buscar_anexos_atuais()
     if not atuais:
+        print("Gemini não chamado: a página não retornou PDFs.")
         enviar_email(
             "⚠️ [Concurso Valinhos] Nenhum documento PDF encontrado",
             (
                 f"<p>O robô acessou a <a href='{URL_CONCURSO}'>página "
                 "do Concurso 01/2024</a>, mas não encontrou anexos PDF. "
-                "Pode ser necessário verificar se o layout mudou.</p>"
+                "Consulte o log da etapa 'Executar verificação' no Actions "
+                "para ver os detalhes da resposta do site.</p>"
             ),
         )
         return
@@ -258,6 +292,7 @@ def main():
     ]
 
     if novidades:
+        print(f"Novos documentos desde a última execução: {len(novidades)}.")
         textos_pdf = {}
         erros_pdf = []
         for item in novidades:
@@ -326,6 +361,7 @@ def main():
             json.dump(atuais, arquivo, ensure_ascii=False, indent=2)
         print(f"{len(novidades)} novo(s) documento(s) encontrado(s).")
     else:
+        print("Gemini não chamado: nenhum documento novo desde a última execução.")
         print("Nenhuma novidade encontrada.")
 
 
