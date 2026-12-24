@@ -1,9 +1,6 @@
 name: Monitorar Diário Oficial de Valinhos
 
 on:
-  schedule:
-    # 19:00 UTC corresponde a 16:00 em Brasília (UTC-3), segunda e sexta.
-    - cron: '0 19 * * 1,5'
   workflow_dispatch:
 
 concurrency:
